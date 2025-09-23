@@ -3,7 +3,7 @@ import express from "express";
 import mysql from "mysql2";
 import dotenv from "dotenv";
 import path from "path";
-
+import cookieParser from "cookie-parser";
 import { fileURLToPath } from "url";
 
 // CONFIGURAÇÃO DE CAMINHO (PATH)
@@ -17,8 +17,9 @@ dotenv.config();
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 
-// SERVIR ARQUIVOS ESTÁTICOS
+// USAR ARQUIVO ESTATICOS
 app.use(express.static(path.join(__dirname, "APP")));
 
 // CONEXÃO COM O MYSQL
@@ -39,13 +40,17 @@ connection.connect((err) => {
 
 // ROTA PRINCIPAL
 app.get("/", (req, res) => {
-  const filePath = path.join(__dirname, "APP", "login.html");
-  res.sendFile(filePath, (err) => {
-    if (err) {
-      console.error("Erro ao enviar o arquivo:", err);
-      res.status(500).send("Erro ao carregar a página.");
-    }
-  });
+  if (req.cookies.isLoggedIn) {
+    res.redirect("/dashboard.html");
+  } else {
+    const filePath = path.join(__dirname, "APP", "login.html");
+    res.sendFile(filePath, (err) => {
+      if (err) {
+        console.error("Erro ao enviar o arquivo:", err);
+        res.status(500).send("Erro ao carregar a página.");
+      }
+    });
+  }
 });
 
 // ROTA DE CADASTRO
@@ -88,18 +93,22 @@ app.post("/login", (req, res) => {
       return res.status(500).send("Erro interno do servidor.");
     }
 
-    if (results.length === 0) {
+    // Lógica corrigida: se o usuário não for encontrado OU a senha estiver incorreta
+    if (results.length === 0 || results[0].password !== password) {
       return res.status(401).send("Email ou senha incorretos.");
     }
 
-    const user = results[0];
-
-    if (user.password !== password) {
-      return res.status(401).send("Email ou senha incorretos.");
-    }
-
+    // Login bem-sucedido: define o cookie e redireciona
+    res.cookie("isLoggedIn", "true", { maxAge: 900000, httpOnly: true });
     res.redirect("/dashboard.html");
   });
+});
+
+// ROTA PARA DESLOGAR
+app.get("/Deslogar", (req, res) => {
+  res.clearCookie("isLoggedIn");
+  // Redireciona para a rota principal, que cuida do login/dashboard
+  res.redirect("/");
 });
 
 // INÍCIO DO SERVIDOR
